@@ -20,6 +20,7 @@ class AppState extends ChangeNotifier {
   ThemeMode mode = ThemeMode.system;
   Map<String, List<String>> roster = {};
   Map<String, String> captains = {}; // team -> captain name
+  double leagueScale = 1.0; // league title size on the presentation screen
   String leagueName = ''; // last used league / tournament name
   Map<String, String> photos = {}; // 'team\u0001player' -> file path
 
@@ -36,6 +37,7 @@ class AppState extends ChangeNotifier {
     final mi = (p.getInt('mode') ?? 0).clamp(0, 2).toInt();
     mode = ThemeMode.values[mi];
     leagueName = p.getString('league_v1') ?? '';
+    leagueScale = (p.getDouble('league_scale') ?? 1.0).clamp(0.4, 2.5).toDouble();
     final cp = p.getString('captains_v1');
     if (cp != null) {
       try {
@@ -350,6 +352,12 @@ class AppState extends ChangeNotifier {
     captains = {...captains, ...m};
     notifyListeners();
     _saveCaptains();
+  }
+
+  Future<void> setLeagueScale(double v) async {
+    leagueScale = (v.clamp(0.4, 2.5) as num).toDouble();
+    final sp = await SharedPreferences.getInstance();
+    await sp.setDouble('league_scale', leagueScale);
   }
 
   Future<void> setLeagueName(String name) async {
