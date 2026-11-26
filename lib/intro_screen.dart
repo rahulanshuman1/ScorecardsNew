@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'app_state.dart';
 
 // Pre-match presentation: team + captain intro, league title, toss and toss result.
 
@@ -167,7 +166,6 @@ class _Backdrop extends StatefulWidget {
 class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixin {
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
-  late final _BdPainter _p = _BdPainter(_c, widget.c1, widget.c2);
 
   @override
   void dispose() {
@@ -177,74 +175,60 @@ class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-        child: SizedBox.expand(child: CustomPaint(painter: _p, isComplex: true, willChange: true)),
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, __) => SizedBox.expand(
+            child: CustomPaint(painter: _BdPainter(_c.value, widget.c1, widget.c2)),
+          ),
+        ),
       );
 }
 
 class _BdPainter extends CustomPainter {
-  final Animation<double> anim;
+  final double t;
   final Color a1, a2;
-  _BdPainter(this.anim, this.a1, this.a2) : super(repaint: anim);
-
-  // Everything expensive is built once per size and reused on every frame.
-  Size? _size;
-  Paint? _bg;
-  final List<Paint> _blobs = [];
-  double _rad = 0;
-  final List<List<double>> _stars = [];
-  final Paint _sp = Paint();
-
-  void _prepare(Size size) {
-    _size = size;
-    final rect = Offset.zero & size;
-    _bg = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF04060F), Color(0xFF0A1030)],
-      ).createShader(rect);
-    _rad = size.shortestSide * 0.75;
-    final cols = [a1, a2, _gold];
-    _blobs.clear();
-    for (var i = 0; i < 3; i++) {
-      _blobs.add(Paint()
-        ..shader = RadialGradient(colors: [cols[i].withAlpha(i == 2 ? 36 : 62), Colors.transparent])
-            .createShader(Rect.fromCircle(center: Offset.zero, radius: _rad)));
-    }
-    final rnd = math.Random(11);
-    _stars.clear();
-    for (var i = 0; i < 36; i++) {
-      _stars.add([
-        rnd.nextDouble() * size.width,
-        rnd.nextDouble() * size.height,
-        rnd.nextDouble(),
-        0.8 + rnd.nextDouble() * 1.8,
-      ]);
-    }
-  }
+  _BdPainter(this.t, this.a1, this.a2);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (_size != size) _prepare(size);
-    final t = anim.value;
-    canvas.drawRect(Offset.zero & size, _bg!);
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF04060F), Color(0xFF0A1030)],
+        ).createShader(rect),
+    );
+    final cols = [a1, a2, _gold];
     for (var i = 0; i < 3; i++) {
       final cx = size.width * (0.5 + 0.4 * math.sin(2 * math.pi * (t * (i + 1) + i * 0.33)));
       final cy = size.height * (0.5 + 0.34 * math.cos(2 * math.pi * (t * (i + 1) + i * 0.61)));
-      canvas.save();
-      canvas.translate(cx, cy);
-      canvas.drawCircle(Offset.zero, _rad, _blobs[i]);
-      canvas.restore();
+      final rad = size.shortestSide * 0.75;
+      final c = Offset(cx, cy);
+      canvas.drawCircle(
+        c,
+        rad,
+        Paint()
+          ..shader = RadialGradient(colors: [cols[i].withAlpha(i == 2 ? 36 : 62), Colors.transparent])
+              .createShader(Rect.fromCircle(center: c, radius: rad)),
+      );
     }
-    for (final st in _stars) {
-      _sp.color = Colors.white
-          .withAlpha(((math.sin(2 * math.pi * (t * 24 + st[2])) * 0.5 + 0.5) * 120).round());
-      canvas.drawCircle(Offset(st[0], st[1]), st[3], _sp);
+    final rnd = math.Random(11);
+    final sp = Paint();
+    for (var i = 0; i < 36; i++) {
+      final x = rnd.nextDouble() * size.width;
+      final y = rnd.nextDouble() * size.height;
+      final ph = rnd.nextDouble();
+      final r = 0.8 + rnd.nextDouble() * 1.8;
+      sp.color = Colors.white.withAlpha(((math.sin(2 * math.pi * (t * 24 + ph)) * 0.5 + 0.5) * 120).round());
+      canvas.drawCircle(Offset(x, y), r, sp);
     }
   }
 
   @override
-  bool shouldRepaint(_BdPainter old) => old.a1 != a1 || old.a2 != a2;
+  bool shouldRepaint(_BdPainter old) => true;
 }
 
 // ------------------------------------------------------------ photo badge
@@ -444,13 +428,7 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
   void dispose() {
     _c.dispose();
     _loop.dispose();
-    _ll?.dispose();
     super.dispose();
-  }
-
-  void _bump(double d) {
-    AppState.I.setLeagueScale(AppState.I.leagueScale + d);
-    setState(() {});
   }
 
   void _close() {
@@ -512,31 +490,6 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
                   ),
                 ),
               ),
-              if (widget.kind == IntroKind.league)
-                Positioned(
-                  top: 10,
-                  left: 10,
-                  child: SafeArea(
-                    child: Material(
-                      color: Colors.black.withAlpha(120),
-                      shape: const StadiumBorder(),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(
-                          tooltip: 'Smaller league name',
-                          color: Colors.white,
-                          icon: const Icon(Icons.text_decrease),
-                          onPressed: AppState.I.leagueScale > 0.41 ? () => _bump(-0.1) : null,
-                        ),
-                        IconButton(
-                          tooltip: 'Bigger league name',
-                          color: Colors.white,
-                          icon: const Icon(Icons.text_increase),
-                          onPressed: AppState.I.leagueScale < 2.49 ? () => _bump(0.1) : null,
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
               Positioned(
                 top: 10,
                 right: 10,
@@ -633,10 +586,7 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
     final texts = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: align, children: [
       Opacity(
         opacity: nameT,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: _tx(top, nameSize * 0.26, color: Colors.white70, ls: 6, w: FontWeight.w700),
-        ),
+        child: _tx(top, nameSize * 0.26, color: Colors.white70, ls: 6, w: FontWeight.w700),
       ),
       SizedBox(height: nameSize * 0.2),
       ClipRect(
@@ -825,30 +775,39 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
     );
   }
 
-  // ---- league title: laid out once, painted cheaply, wraps by WHOLE words ----
-  _LeagueLayout? _ll;
-  String _llKey = '';
-
-  _LeagueLayout _leagueLayout(String name, double maxW, double maxH, double base) {
-    final scale = AppState.I.leagueScale;
-    final key = '$name|${maxW.round()}|${maxH.round()}|${base.round()}|$scale';
-    if (_ll != null && _llKey == key) return _ll!;
-    _ll?.dispose();
-    _llKey = key;
-    final start = base * (name.length > 22 ? 0.055 : (name.length > 12 ? 0.075 : 0.095)) * scale;
-    return _ll = _LeagueLayout.build(name, start, maxW, maxH);
-  }
-
   Widget _leagueBody(BoxConstraints box, double t) {
-    final name = (widget.league ?? '').toUpperCase().trim();
+    final name = (widget.league ?? '').toUpperCase();
     final base = math.min(box.maxWidth, box.maxHeight * 1.7);
+    final size = base * (name.length > 22 ? 0.055 : (name.length > 12 ? 0.075 : 0.095));
     final lineT = _ease(t, 0.02, 0.30, Curves.easeOutCubic);
     final trophyT = _ease(t, 0.05, 0.35, Curves.elasticOut);
+    final shine = ((t - 0.30) / 0.45).clamp(0.0, 1.0);
     final subT = _ease(t, 0.68, 0.85, Curves.easeOutCubic);
-    final avail = box.maxWidth * 0.9;
-    // keep room for trophy, bars and subtitle
-    final ll = _leagueLayout(name, avail, math.max(60.0, box.maxHeight * 0.42), base);
-    final size = ll.size;
+    final n = math.max(1, name.length);
+
+    final letters = <Widget>[];
+    for (var i = 0; i < name.length; i++) {
+      final ch = name[i];
+      if (ch == ' ') {
+        letters.add(SizedBox(width: size * 0.4));
+        continue;
+      }
+      final st = 0.12 + i * (0.34 / n);
+      final lt = _ease(t, st, st + 0.18, Curves.easeOutBack);
+      letters.add(Transform.translate(
+        offset: Offset(0, (1 - lt) * size * 0.9),
+        child: Text(
+          ch,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w900,
+            color: Colors.white.withAlpha((lt.clamp(0.0, 1.0) * 255).round()),
+            letterSpacing: size * 0.06,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ));
+    }
 
     Widget bar() => Container(
           height: 4,
@@ -873,12 +832,26 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
           SizedBox(height: size * 0.3),
           bar(),
           SizedBox(height: size * 0.4),
-          RepaintBoundary(
-            child: CustomPaint(
-              size: Size(ll.width, ll.height),
-              painter: _LeaguePainter(ll, t),
-            ),
-          ),
+          shine >= 1.0 || shine <= 0.0
+              ? Wrap(
+                  alignment: WrapAlignment.center,
+                  runSpacing: size * 0.2,
+                  children: letters,
+                )
+              : ShaderMask(
+                  blendMode: BlendMode.srcATop,
+                  shaderCallback: (r) => LinearGradient(
+                    begin: Alignment(-2.0 + 4.0 * shine, -0.4),
+                    end: Alignment(-1.0 + 4.0 * shine, 0.4),
+                    colors: const [Colors.white, _gold, Colors.white],
+                    stops: const [0.0, 0.5, 1.0],
+                  ).createShader(r),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    runSpacing: size * 0.2,
+                    children: letters,
+                  ),
+                ),
           SizedBox(height: size * 0.4),
           bar(),
           if (widget.subtitle != null) ...[
@@ -896,171 +869,6 @@ class _IntroScreenState extends State<IntroScreen> with TickerProviderStateMixin
       ),
     );
   }
-}
-
-class _Glyph {
-  final TextPainter tp;
-  final Offset pos;
-  final int index;
-  _Glyph(this.tp, this.pos, this.index);
-}
-
-/// Pre-measured league title. Words are never split: a word that does not fit moves
-/// to the next line as a whole, and only a single word wider than the screen shrinks.
-class _LeagueLayout {
-  final List<_Glyph> glyphs;
-  final double size, width, height;
-  final int count;
-  _LeagueLayout(this.glyphs, this.size, this.width, this.height, this.count);
-
-  void dispose() {
-    for (final g in glyphs) {
-      g.tp.dispose();
-    }
-  }
-
-  static TextPainter _tp(String ch, double size) => TextPainter(
-        text: TextSpan(
-          text: ch,
-          style: TextStyle(
-            fontSize: size,
-            fontWeight: FontWeight.w900,
-            color: Colors.white,
-            letterSpacing: size * 0.06,
-            decoration: TextDecoration.none,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-
-  static _LeagueLayout build(String name, double startSize, double maxW, double maxH) {
-    final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return _LeagueLayout(const [], startSize, 1, 1, 1);
-    var size = math.max(8.0, startSize);
-    // Widths scale linearly with font size, so measure once at a reference size.
-    const ref = 100.0;
-    final refW = <String, double>{};
-    double wordW(String w, double sz) {
-      final r = refW.putIfAbsent(w, () {
-        var sum = 0.0;
-        for (final ch in w.runes.map(String.fromCharCode)) {
-          final p = _tp(ch, ref);
-          sum += p.width;
-          p.dispose();
-        }
-        return sum;
-      });
-      return r * sz / ref;
-    }
-
-    List<List<String>> wrap(double sz) {
-      final lines = <List<String>>[];
-      var cur = <String>[];
-      var w = 0.0;
-      final space = sz * 0.4;
-      for (final word in words) {
-        final ww = wordW(word, sz);
-        if (cur.isNotEmpty && w + space + ww > maxW) {
-          lines.add(cur);
-          cur = [word];
-          w = ww;
-        } else {
-          w += (cur.isEmpty ? 0 : space) + ww;
-          cur.add(word);
-        }
-      }
-      if (cur.isNotEmpty) lines.add(cur);
-      return lines;
-    }
-
-    // longest single word must fit on a line
-    final longest = words.map((w) => wordW(w, size)).reduce(math.max);
-    if (longest > maxW) size *= maxW / longest;
-    var lines = wrap(size);
-    // total height must fit too
-    for (var i = 0; i < 8 && lines.length * size * 1.25 > maxH && size > 8; i++) {
-      size *= math.max(0.5, (maxH / (lines.length * size * 1.25)) * 0.98);
-      lines = wrap(size);
-    }
-
-    final lineH = size * 1.25;
-    final space = size * 0.4;
-    final glyphs = <_Glyph>[];
-    var idx = 0;
-    var maxLineW = 0.0;
-    for (var li = 0; li < lines.length; li++) {
-      final line = lines[li];
-      var lw = 0.0;
-      for (var wi = 0; wi < line.length; wi++) {
-        lw += wordW(line[wi], size) + (wi == 0 ? 0 : space);
-      }
-      maxLineW = math.max(maxLineW, lw);
-    }
-    final totalW = math.min(maxW, math.max(maxLineW, 1.0));
-    for (var li = 0; li < lines.length; li++) {
-      final line = lines[li];
-      var lw = 0.0;
-      for (var wi = 0; wi < line.length; wi++) {
-        lw += wordW(line[wi], size) + (wi == 0 ? 0 : space);
-      }
-      var x = (totalW - lw) / 2;
-      for (var wi = 0; wi < line.length; wi++) {
-        if (wi > 0) x += space;
-        for (final ch in line[wi].runes.map(String.fromCharCode)) {
-          final p = _tp(ch, size);
-          glyphs.add(_Glyph(p, Offset(x, li * lineH), idx++));
-          x += p.width;
-        }
-      }
-    }
-    return _LeagueLayout(glyphs, size, totalW, lines.length * lineH, math.max(1, idx));
-  }
-}
-
-class _LeaguePainter extends CustomPainter {
-  final _LeagueLayout l;
-  final double t;
-  _LeaguePainter(this.l, this.t);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shine = ((t - 0.30) / 0.45).clamp(0.0, 1.0);
-    final shining = shine > 0.0 && shine < 1.0;
-    final rect = Offset.zero & size;
-    if (shining) canvas.saveLayer(rect.inflate(l.size), Paint());
-    for (final g in l.glyphs) {
-      final st = 0.12 + g.index * (0.34 / l.count);
-      final lt = _ease(t, st, st + 0.18, Curves.easeOutBack);
-      final a = lt.clamp(0.0, 1.0);
-      if (a <= 0) continue;
-      final off = g.pos + Offset(0, (1 - lt) * l.size * 0.9);
-      if (a < 1.0) {
-        final b = (off & g.tp.size).inflate(4);
-        canvas.saveLayer(b, Paint()..color = Color.fromARGB((a * 255).round(), 255, 255, 255));
-        g.tp.paint(canvas, off);
-        canvas.restore();
-      } else {
-        g.tp.paint(canvas, off);
-      }
-    }
-    if (shining) {
-      canvas.drawRect(
-        rect.inflate(l.size),
-        Paint()
-          ..blendMode = BlendMode.srcATop
-          ..shader = LinearGradient(
-            begin: Alignment(-2.0 + 4.0 * shine, -0.4),
-            end: Alignment(-1.0 + 4.0 * shine, 0.4),
-            colors: const [Colors.white, _gold, Colors.white],
-            stops: const [0.0, 0.5, 1.0],
-          ).createShader(rect),
-      );
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_LeaguePainter old) => old.t != t || old.l != l;
 }
 
 // =================================================================== TOSS

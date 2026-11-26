@@ -19,7 +19,7 @@ class FullScreen extends ChangeNotifier {
   Future<void> init() async {
     if (_desktop) {
       try {
-        await WindowManager.instance.ensureInitialized();
+        await windowManager.ensureInitialized();
       } catch (_) {}
     }
   }
@@ -37,31 +37,31 @@ class FullScreen extends ChangeNotifier {
           // remember + leave the maximized state first (avoids a leftover title bar),
           // then drop the title bar / window buttons and go full screen
           try {
-            _wasMaximized = await WindowManager.instance.isMaximized();
+            _wasMaximized = await windowManager.isMaximized();
             if (_wasMaximized) {
-              await WindowManager.instance.unmaximize();
+              await windowManager.unmaximize();
               await _pause();
             }
           } catch (_) {}
           try {
-            await WindowManager.instance.setTitleBarStyle(TitleBarStyle.hidden,
+            await windowManager.setTitleBarStyle(TitleBarStyle.hidden,
                 windowButtonVisibility: false);
             await _pause();
           } catch (_) {}
-          await WindowManager.instance.setFullScreen(true);
+          await windowManager.setFullScreen(true);
           await _pause();
           try {
-            await WindowManager.instance.focus();
+            await windowManager.focus();
           } catch (_) {}
         } else {
-          await WindowManager.instance.setFullScreen(false);
+          await windowManager.setFullScreen(false);
           await _pause();
           try {
-            await WindowManager.instance.setTitleBarStyle(TitleBarStyle.normal);
+            await windowManager.setTitleBarStyle(TitleBarStyle.normal);
             await _pause();
           } catch (_) {}
           try {
-            if (_wasMaximized) await WindowManager.instance.maximize();
+            if (_wasMaximized) await windowManager.maximize();
           } catch (_) {}
         }
       } else {

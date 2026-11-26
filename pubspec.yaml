@@ -16,7 +16,7 @@ dependencies:
   xml: any
   file_picker: ^8.0.0
   path_provider: ^2.1.0
-  window_manager: ^0.4.3
+  window_manager: any
 
 dev_dependencies:
   flutter_test:
